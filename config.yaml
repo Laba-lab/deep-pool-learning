@@ -1,0 +1,109 @@
+# Deep Pool Learning - configuration
+cameras:
+  ledge: 0                      # index, file path, or rtsp://user:pass@ip/stream
+  surface: 1
+
+detector:
+  model: yolov8n.pt             # or a Hailo/NCNN-exported model path
+  conf: 0.35
+  imgsz: 640
+  fps: 5
+  device: null                  # e.g. "cpu"
+  share_model: false
+
+ledge:
+  # Counting line in ledge-camera pixels: [[x1,y1],[x2,y2]]
+  line: [[100, 400], [540, 400]]
+  pool_side_positive: true      # flip if entries/exits are reversed
+
+surface:
+  # Pool polygon in surface-camera pixels
+  pool_polygon: [[80, 120], [560, 120], [600, 440], [40, 440]]
+  lost_timeout_s: 10
+  still_timeout_s: 20
+  move_threshold_px: 25
+  drowning_model: null          # optional custom YOLO model path
+  drowning_conf: 0.6
+
+smoothing:
+  window: 15                    # samples for median filter
+  resync_empty_s: 120
+
+alarm:
+  mismatch_tolerance: 0
+  mismatch_notify_s: 20         # level 1: phone notification
+  mismatch_local_s: 60          # level 2: siren + light
+  distress_local_s: 5           # level 2 from distress flag
+  distress_critical_s: 15       # level 3
+  pump_stop_on_critical: false  # enable only after a site safety review
+
+pump:
+  min_percent: 40               # never below regulatory minimum flow
+  max_percent: 100
+  percent_per_person: 5         # tune: BL = flow / 5 gpm per person
+  idle_percent: 40
+  hold_after_leave_s: 300
+  ramp_percent_per_s: 2.0
+
+gpio:                           # BCM numbering
+  siren_pin: 17
+  light_pin: 22
+  pump_stop_pin: 27
+  pump_pwm_pin: 18              # -> PWM to 0-10 V converter -> inverter
+  pwm_hz: 500
+  relay_active_high: true
+  ack_button_pin: 23            # null to disable
+
+notify:
+  ntfy_url: null                # e.g. https://ntfy.sh/your-secret-topic
+  min_interval_s: 30
+
+fault:
+  no_frame_s: 10
+  notify_after_s: 15
+
+storage:
+  snapshot_dir: /var/lib/deeppool/snapshots
+  status_file: /tmp/deeppool_status.json
+
+water:
+  enabled: true
+  interval_s: 30
+  baseline_file: /var/lib/deeppool/water_baseline.json   # create with --calibrate-water
+  brightness_range: [60, 220]  # skip analysis at night / heavy shade
+  glare_v: 235                 # ignore specular reflections
+  white_ref_roi: null          # [x,y,w,h] white wall/tile for white balance
+  clarity_roi: null            # [x,y,w,h] of floor pattern/drain on the surface camera
+  window: 5                    # median over last N analyses
+  persist_s: {"1": 600, "2": 300}   # condition must last this long before an event
+  debris:
+    bg_kernel: 41
+    diff_thr: 18
+    chroma_thr: 5
+    min_area: 12
+    max_area: 2500
+  # thresholds: [warning, bad]
+  thresholds:
+    green_shift: [6, 12]
+    brown_shift: [6, 12]
+    green_fraction: [0.15, 0.40]
+    clarity_ratio: [0.70, 0.45]   # lower = worse
+    debris_count: [5, 15]
+    debris_coverage: [0.003, 0.01]
+  actions:
+    enabled: false               # physical outputs OFF until you wire and test them
+    active_high: true
+    robot_pin: 5                 # relay that starts the cleaning robot
+    robot_run_s: 5               # pulse length (robot has own timer)
+    robot_cooldown_s: 21600
+    dose_pin: 6                  # relay/contactor for chemical dosing pump
+    allow_auto_dose: false       # keep false until sensors + safety review
+    require_sensors: true
+    sensor_file: /tmp/pool_sensors.json   # {"ts":..., "ph":7.3, "free_chlorine":1.0}
+    sensor_max_age_s: 300
+    ph_min: 6.8
+    ph_max: 7.8
+    chlorine_max: 3.0
+    dose_run_s: 10
+    dose_min_interval_s: 14400
+    dose_max_per_day: 2
