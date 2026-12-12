@@ -2,157 +2,228 @@
 #### Building AI course project
 #### Life & Energy saving AI based system for swimming pools
 
+> **Safety notice:** Deep Pool Learning is an experimental project. It is a supplementary aid and does **not** replace a qualified lifeguard, adult supervision, or certified safety systems. Detection can fail (missed events and false alarms). Do not rely on it as the only protection for human life. Anyone deploying it is responsible for local laws and regulations (e.g. CE marking and EU/HR rules, USPH or other applicable standards) and for testing the system on site.
+
 ## Summary
 
-“Deep Pool Learning” is Life & Energy saving embedded system, based on AI/DeepLearning computer science methods for public pools, private pools and beyond. This is 24 hours running, standalone system, that can be installed on any pool in the world, providing safe and relaxed environment for all users and in the same time saving energy and making healthier pools. It runs two separate image processing Convolutional Neural Networks and the main program. Deep Pool Learning main program will activate set of alarms, calculate users count and learn to optimally operate filtration system. Alarm can be cell phone massage, audible, light or any other mean of alarming.
+"Deep Pool Learning" is a life and energy saving embedded system based on AI / deep learning methods for public pools, private pools and similar bathing areas. It is designed as a 24/7 standalone system that supports a safer, more relaxed environment for users while saving energy and helping keep pool water healthier.
 
+It runs computer-vision neural networks (object detection with tracking, plus a drowning classifier) and a main control program. The main program activates alarms, calculates the number of users and learns to operate the filtration system efficiently. An alarm can be a cell phone message, an audible or light signal, a relay output (e.g. to stop a pump) or any other local action.
 
 ## Background
 
-System is intended to be used by pool owners, parents, managers, pool attendants and pool maintenance technicians. It promotes pool safety and healthier environment. For managers and pool owners it provides significant savings and increases pool value in general. For pool attendants and private pool owners it provides more relaxed and safer environment to work and live in. Specially for parents, it triggers an alarm if kids or pets fall in to the pool while they are not attending. For pool technicians it provides less maintenance requirement, more reliable chemical balance and  healthier pools in general, where in the same time helps to comply with local rules and regulations requirements, such as USPH or other.
+The system is intended for pool owners, parents, managers, attendants and maintenance technicians.
 
-Deep Pool Learning system is used to:
-* Save lives
-* Save energy 
+- Owners and managers: operational savings and higher pool value.
+- Attendants and private owners: an additional layer of awareness.
+- Parents: an alert if a child or pet enters the water while unattended.
+- Technicians: less maintenance, more stable chemical balance, easier compliance with local rules.
+
+Deep Pool Learning aims to:
+* Support life safety
+* Save energy
 * Provide healthier pools
-* Provide relaxed environment
-* Promote AI based technologies
-* Promote Green future solutions
 * Stabilize pool chemical balance
-* Save filtration and heating  equipment
-* Save on operational costs in general
-* Reduce pool treatment chemicals consumption
-* Help to comply with local rules and regulations
-* Help to monitor social distancing in the pools
-* Be an adoptable system to comply with future operational changes   
+* Reduce chemical consumption
+* Reduce wear on filtration and heating equipment
+* Lower operational costs
+* Help comply with local rules and regulations
+* Help monitor occupancy limits and social distancing
+* Remain adaptable to future operational changes
+* Promote responsible, locally processed AI
 
+## How the system works
 
-## How the system works?
+### Two independent counts, cross-checked
 
-### Deep Pool Learning as software solution for modern pools
-Two separate C. Neural Networks are running in real time to obtain inputs for the main program. 
-With first, previously trained NN, photos of the pool ledges are taken and processed to calculate the count of the pool users. It returns the count that will be used for cross-check with second NN, to signal the alarm, and to operate pool filtration equipment accordingly.
-Second previously trained NN is processing photos of total pool area and returning its own count that will be cross-check with first NN count, and is trained to directly recognize potential drowning that will trigger another/different set of alarms within main program.
+The idea is based on the fact that everyone must enter and leave the pool over its ledge. This gives two independent measurements:
 
-Idea is based on the fact that everyone needs to get inside and out of the pool from its ledge. This can be used as a big advantage in programming/training the pool software and system technology. In this way it will be easier to count the number of the persons using the pool at any moment, do the cross-check count for entire pool area surface in real time, and thus recognizing the total count of user and recognizing any mismatch. 
+1. **Ledge count (X):** camera(s) watch the pool ledge/entry areas and count entries and exits with tracking (a persistent ID per person). X = entries - exits.
+2. **Surface count (Y):** camera(s) watch the whole pool area and count visible people. The same model also flags possible drowning behaviour (flag Z), e.g. a person motionless or submerged longer than a configured time.
 
-After camera of the first program takes the photo and runs it in our NN, in case of discrepancy between the count of the two running programs timer is initiatetd that will set off the alarm if exceeded. Othervised that photo is deleted, followed by a new photo and the same count and the same process.
-SImilar logic is following the second NN that is trained to recognise actual drowning and obtain separate count. Accordingly, it deletes photo and continues to process a new photo if nothing is unusual.
+A mismatch between X and Y is not an alarm by itself. Counting errors, overlapping swimmers, reflections and people sitting on the ledge all cause short mismatches. The system therefore uses smoothing and a timer.
 
-Main program is processing all the information given from two NN's, analog and digital inputs from pool filtration system, and finally optimizes the pool system.
+Logic per cycle (video stream, not single photos):
 
-Complete program, consisted of two NNs can be represented in these logic steps:
-   * 1.	First camera/s takes a photo of the ledge area
-   * 2.	Run the photo through first Neural Network
-   * 3.	Output the users count. Value "X"
-      * a. Send the value "X" to embedded system (PLC or MicroController)
-   * 4.	Second camera takes a photo of pool surface
-   * 5.	Output the second count. Value "Y"
-   	  * a. Output alarm if NN recognise drowning
-      * b. Save photos in dedicated memory
-   * 6.	Do the cross-check calculation X-Y. Value "sum"
-   * 7.	If sum =! 0:
-      * a.	Trigger pre-set timer count
-      * b.	Trigger alarm after timer runs out
-      * c.	Save photos in dedicated memory
-   * 8.	If sum == 0:
-      * a.	Delete the photos
-   * 9.	Repeat the process from the beginning
-   * 10. Main program runs optimization according to the inputs
+1. Cameras at the ledge produce frames; detector + tracker update entries and exits.
+2. Output X (people in pool according to ledge crossings).
+3. Cameras over the pool surface produce frames; detector + tracker output Y and drowning flag Z.
+4. Smooth X and Y over a short window (e.g. median over several seconds).
+5. Compute the difference `diff = X - Y`.
+6. If `diff != 0` for longer than `MISMATCH_TIMEOUT_S`, raise a **mismatch alarm** and save the relevant clips.
+7. If Z is true for longer than `SUBMERGED_TIMEOUT_S`, raise a **drowning alarm** (higher priority) and save clips.
+8. If `diff == 0` and Z is false, discard temporary frames (privacy by default).
+9. The main program sets filtration speed from X (within safe limits) and repeats.
 
-Additionally, there can be a submerged water cameras on the bottom or cameras behind side glass where applicable.
+Saving clips for alarms and false alarms (with consent and in line with GDPR) is recommended, because it is needed to measure and improve accuracy.
 
-### What is bather load, chemical balance and how the conventional pool systems works?
-Bather load is nothing but the maximum number of the people that can use the pool in the same time. In our program, bather load will be the same as the value "X" or "Y". Bather load is tightly related with the quality of the pool water and is given by the Departments of Health or similar institutions. For example, for Cruise Ship pools, USPH is the regulatory body that states in its VSP manual that flow of the water through filtration system must be 5 gallons per minute for every person. With that information we can write simple formula to calculate Bather Load for any specific pool:
+### Alarm escalation
 
-BL = Water Flow Through Filtration System / 5 
+| Level | Trigger | Action |
+|---|---|---|
+| 1 | Mismatch persists | Phone notification to attendant |
+| 2 | Mismatch persists longer, or Z suspected | Local siren and light |
+| 3 | Z confirmed for the configured time | Relay output: stop suction pump, unlock gate, floodlight, call contact |
 
-Filtration pump flow in gal/min divided by 5 will give us the Bather Load number (integer). 
+Every level has its own timer and an optional manual acknowledge.
 
-Conventional pools are running with filtration pump on maximum power rate at all time, which cannot be insurance to avoid the flow drop if filters get dirty. So, the BL is pre-calculated value that can change in time, which means for safety it will be lower than the actual maximum capacity of our filtration system. This is where Deep Pool Learning comes to rescue.
-From this point of view, we can see that if we know at all time how many people are using the pool and what is required flow of the of our filtration equipment at that moment, we can more successfully and reliably run our system. When the pool is not as crowdy, we can reduce speed of filtration scientifically and save energy even more. Especially during the nights or weekends, since pool equipment is nonstop running at all time even if pools are closed. 
-Closely connected to the flow of the filtration system is regulation of Chemical Balance of the pool. In short, it means that by knowing number of users and the flow we can obtain smoother curve of the pool chemical values (pH, Cl, Br, etc.) and not overdose the pool. In time we can have a AI program to learn the optimal solutions at all time.
+### Bather load, chemical balance and conventional pools
 
-### Deep Pool AI
-So we can say that our AI program can learn to run the pool system efficiently and reliably just by knowing at any given time the BL (count, value "X" obtained in step 3.), pumps flow and Cl/pH.
-
-
-<img src="https://www.wowamazing.com/wp-content/uploads/2015/08/ce95100000000000.jpg" width="400">
-
+Bather load is the maximum number of people who can use the pool at the same time. In this project, current bather load is the value X (cross-checked with Y). It is tightly related to water quality and is set by health authorities. For example, for cruise ship pools USPH's VSP manual requires a filtration flow of 5 gallons per minute per person, so:
 
 ```
-# Program writen below is a general idea of the DeepPoolLearning python program.
-# Two CNN are procesing images from two cameras in real time and are returning users count. 
-# Second CNN additionaly recognises possible actual drowning.
-# Main program calculates differenace between information, gives output to Inverters (optimizes) and outputs alarms.
+BL = Water Flow Through Filtration System (gpm) / 5
+```
 
-import numpy as np
-import RPi.GPIO as GPIO
+Conventional pools run the filtration pump at maximum power all the time, with no guarantee against flow drop when filters get dirty. The pre-calculated BL is therefore kept conservative. If the system knows in real time how many people use the pool and what flow is needed, it can reduce pump speed when the pool is empty (nights, weekends, closed pools), saving energy. Knowing user count and flow also smooths pH and chlorine/bromine curves and avoids overdosing.
+
+**Safety limits for optimization:** the controller must never go below a configured minimum flow or below what local regulations require, even if the cameras report zero users. Chemical dosing and disinfection must not depend on the camera alone.
+
+### Deep Pool AI
+
+Over time, the system can learn to operate the pool efficiently from: bather load X, pump flow and Cl/pH sensor values.
+
+### Optional cameras
+
+Submerged cameras on the bottom or cameras behind side glass can be added where applicable.
+
+## Suggested hardware
+
+- Raspberry Pi 5 (optionally with an AI accelerator, e.g. Hailo) or similar edge device
+- Cameras for ledge and surface (above water, optionally underwater)
+- Relay board (fail-safe wiring) for siren, pump stop and other actions
+- DAC or PWM-to-0-10V converter for frequency inverter speed reference (Raspberry Pi has no analog output)
+- pH / chlorine / flow sensors
+- Hardware watchdog and independent power supply for alarms
+
+## Reference code (pseudocode sketch)
+
+This is a simplified sketch of the main loop, not production code. The detection functions are placeholders.
+
+```python
 import time
+from collections import deque
+from statistics import median
 
-image1 = input('///')
-image2 = input('///')
+import RPi.GPIO as GPIO
 
-def main(X, Y, Z):
-   sum = X - Y
-   if sum != 0:
-      return Alarm_Out(1)
-   if Z is true:
-      return Alarm_Out(1)  
-   return Inverter_Out(X)   
+ALARM_PIN = 17          # relay: siren / light
+PUMP_STOP_PIN = 27      # relay: stop suction pump (fail-safe wiring)
+PWM_PIN = 18            # PWM -> 0-10V converter -> inverter reference
 
-def pool_ledge(image1):
-   # process first image through forward propagation of first Convolutional Neural Network
-   # and return users count (people in the pool)
-   return X
-   
-def pool_area(image2):
-   # process second image through forward propagation of second Convolutional Neural Network
-   # and return users count as value Y (people in the pool)
-   # and returns value Z if CNN recognises drowning inside pool area image
-   
-   return Y 
-   return Z
-   
-def Inverter_Out(value):
-   # Define analog output on the Raspery Pi
-   # Analog out is matching count of pool users obtained by CNN
-   # And operates Filtration system inverters accordingly
-   
-   out_pin = 18
-   GPIO.setmode(GPIO.BCM)
-   GPIO.setup(out_pin, GPIO.OUT)  
-   pwm_out = GPIO.PWM(out_pin, 500)
-   pwm_out.start(value)
-   
-def Alarm_Out(alarm):
-   # Takes as input alarm values from main program
-   # Outputs alarm on one of the Raspbery pins as digital output
-   
-   alarm_pin = 15
-   GPIO.setmode(GPIO.BCM)
-   GPIO.setup(alarm_pin, GPIO.OUT)
-   if alarm == 1:
-      GPIO.output(alarm_pin1, True)
-   else:
-      GPIO.output(alarm_pin1, False)
-      
-main(X, Y, Z)
+MISMATCH_TIMEOUT_S = 20
+SUBMERGED_TIMEOUT_S = 10
+MIN_PUMP_PERCENT = 30   # never go below regulatory minimum flow
+MAX_PUMP_PERCENT = 100
+PER_PERSON_PERCENT = 5  # example: tune from BL = flow / 5 gpm
+WINDOW = 10             # smoothing window (samples)
+
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(ALARM_PIN, GPIO.OUT, initial=GPIO.LOW)
+GPIO.setup(PUMP_STOP_PIN, GPIO.OUT, initial=GPIO.LOW)
+GPIO.setup(PWM_PIN, GPIO.OUT)
+pwm = GPIO.PWM(PWM_PIN, 500)
+pwm.start(MAX_PUMP_PERCENT)
+
+
+def ledge_count(frame_ledge):
+    """Detector + tracker on ledge camera.
+    Returns X = entries - exits (people in the pool)."""
+    raise NotImplementedError
+
+
+def surface_count(frame_surface):
+    """Detector + tracker on surface camera.
+    Returns (Y, Z): visible people count and drowning flag."""
+    raise NotImplementedError
+
+
+def read_frames():
+    """Return (frame_ledge, frame_surface) from the cameras."""
+    raise NotImplementedError
+
+
+def alarm(level):
+    if level >= 2:
+        GPIO.output(ALARM_PIN, GPIO.HIGH)
+    if level >= 3:
+        GPIO.output(PUMP_STOP_PIN, GPIO.HIGH)
+    # level 1: send phone notification (e.g. via push service)
+
+
+def set_pump(users):
+    percent = MIN_PUMP_PERCENT + users * PER_PERSON_PERCENT
+    percent = max(MIN_PUMP_PERCENT, min(MAX_PUMP_PERCENT, percent))
+    pwm.ChangeDutyCycle(percent)
+
+
+def main():
+    xs, ys = deque(maxlen=WINDOW), deque(maxlen=WINDOW)
+    mismatch_since = None
+    submerged_since = None
+
+    try:
+        while True:
+            f_ledge, f_surface = read_frames()
+            x = ledge_count(f_ledge)
+            y, z = surface_count(f_surface)
+            xs.append(x)
+            ys.append(y)
+            x_s, y_s = median(xs), median(ys)
+            now = time.time()
+
+            if x_s != y_s:
+                mismatch_since = mismatch_since or now
+                if now - mismatch_since > MISMATCH_TIMEOUT_S:
+                    alarm(2)
+            else:
+                mismatch_since = None
+
+            if z:
+                submerged_since = submerged_since or now
+                if now - submerged_since > SUBMERGED_TIMEOUT_S:
+                    alarm(3)
+            else:
+                submerged_since = None
+
+            set_pump(int(x_s))
+    finally:
+        pwm.stop()
+        GPIO.cleanup()
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ## Challenges
 
-Since we are dealing with life safety of humans or pets, challenging will be to get system to be reliable and trustworthy. It will still need an attendant on site, to be connected in some way with system alarms and to be a first person in quick response team.
+Because this concerns the life safety of people and pets, the biggest challenge is reliability and trustworthiness:
+
+- Measurable targets are needed: maximum time to alarm, maximum false-alarm rate and maximum missed-detection rate, tested on real pools.
+- Hardware needs a watchdog, periodic self-tests, camera-blocked/blur detection and heartbeat monitoring to avoid silent failures.
+- Relays and pump control must be fail-safe, and must not create new hazards.
+- Reflections, glare, night lighting and crowded pools reduce accuracy.
+- Privacy: process locally, store only alarm clips, and follow GDPR.
+- An attendant on site must still be connected to the alarms and act as the first responder.
 
 ## What next?
 
-It could be extended to public beach areas and beyond. As we increase ability to collect larger amount of data and process it, larger areas of monitoring may be implemented.
-With wright programmers, engineers and enthusiasts, project can only grow and be extended in many ways, and most importantly promote AI technologies. It can have a great impact on the future of AI and gain further developments on other AI fields as well. It will be a challenge to get it working perfectly and reliably, but the revard for accomplishment is priceless. Imagine at the entrance of any public pool sign “This pool is protected by AI technologies” and AI being advertised for being responsible for having safest and healthiest pools in the world.
+The system could extend to public beaches and other water areas. With more data and more capable hardware, larger areas can be monitored. Contributions from programmers, engineers and enthusiasts are welcome.
 
+## Related projects
+
+Other drowning-detection systems exist, both commercial (e.g. Lynxight, SwimEye, Pool Angel) and open source on GitHub. Deep Pool Learning differs in combining a ledge-based entry/exit count as an independent cross-check, local autonomous actions (relay outputs) and energy optimization of filtration.
+
+## License
+
+Released under the MIT License. See the `LICENSE` file.
 
 ## Acknowledgments
 
-Special thanks' to University of Helsinky and Reaktor for setting up their inspirational courses "Elements of AI" and "Building AI". https://buildingai.elementsofai.com
-* do not use code, images, data etc. from others without permission
-* when you have permission to use other people's materials, always mention the original creator and the open source / Creative Commons licence they've used
-  <br>For example: [Sleeping Cat on Her Back by Umberto Salvagnin](https://commons.wikimedia.org/wiki/File:Sleeping_cat_on_her_back.jpg#filelinks) / [CC BY 2.0](https://creativecommons.org/licenses/by/2.0)
+Special thanks to the University of Helsinki and Reaktor for the inspirational courses "Elements of AI" and "Building AI": [https://buildingai.elementsofai.com](https://buildingai.elementsofai.com)
+
+* Do not use code, images or data from others without permission.
+* When you have permission to use other people's materials, always mention the original creator and the open source / Creative Commons licence they used.
+
+Example: [Sleeping Cat on Her Back by Umberto Salvagnin](https://commons.wikimedia.org/wiki/File:Sleeping_cat_on_her_back.jpg) / [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
