@@ -1,4 +1,4 @@
-# Deep Pool Learning - DeePoolLearn
+# Deep Pool Learning - DeePooLearn
 #### Building AI course project
 #### Life & Energy saving AI based system for swimming pools
 
