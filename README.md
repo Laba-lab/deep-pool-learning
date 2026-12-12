@@ -1,12 +1,13 @@
-# Deep Pool Learning - DeePooLearn
+# DeePooLearn
+#### (Deep Pool Learn)
 #### Building AI course project
 #### Life & Energy saving AI based system for swimming pools
 
-> **Safety notice:** Deep Pool Learning is an experimental project. It is a supplementary aid and does **not** replace a qualified lifeguard, adult supervision, or certified safety systems. Detection can fail (missed events and false alarms). Do not rely on it as the only protection for human life. Anyone deploying it is responsible for local laws and regulations (e.g. CE marking and EU/HR rules, USPH or other applicable standards) and for testing the system on site.
+> **Safety notice:** DeePooLearn is an experimental project. It is a supplementary aid and does **not** replace a qualified lifeguard, adult supervision, or certified safety systems. Detection can fail (missed events and false alarms). Do not rely on it as the only protection for human life. Anyone deploying it is responsible for local laws and regulations (e.g. CE marking and EU/HR rules, USPH or other applicable standards) and for testing the system on site.
 
 ## Summary
 
-"Deep Pool Learning" is a life and energy saving embedded system based on AI / deep learning methods for public pools, private pools and similar bathing areas. It is designed as a 24/7 standalone system that supports a safer, more relaxed environment for users while saving energy and helping keep pool water healthier.
+"DeePooLearn" (Deep Pool Learn) is a life, energy and water-quality saving embedded system based on AI / deep learning methods for public pools, private pools and similar bathing areas. It is designed as a 24/7 standalone system that supports a safer, more relaxed environment for users while saving energy and helping keep pool water healthier.
 
 It runs computer-vision neural networks (object detection with tracking, plus a drowning classifier) and a main control program. The main program activates alarms, calculates the number of users and learns to operate the filtration system efficiently. An alarm can be a cell phone message, an audible or light signal, a relay output (e.g. to stop a pump) or any other local action.
 
@@ -19,10 +20,11 @@ The system is intended for pool owners, parents, managers, attendants and mainte
 - Parents: an alert if a child or pet enters the water while unattended.
 - Technicians: less maintenance, more stable chemical balance, easier compliance with local rules.
 
-Deep Pool Learning aims to:
+DeePooLearn aims to:
 * Support life safety
 * Save energy
 * Provide healthier pools
+* Detect debris, green/brown water and reduced clarity early
 * Stabilize pool chemical balance
 * Reduce chemical consumption
 * Reduce wear on filtration and heating equipment
@@ -56,6 +58,27 @@ Logic per cycle (video stream, not single photos):
 9. The main program sets filtration speed from X (within safe limits) and repeats.
 
 Saving clips for alarms and false alarms (with consent and in line with GDPR) is recommended, because it is needed to measure and improve accuracy.
+
+### Water quality monitoring (camera-based)
+
+The surface camera also acts as an inexpensive water-quality indicator (`water_quality.py`). Every ~30 seconds, outside of people and sun glare, it evaluates:
+
+- **Floating debris (leaves):** local colour outliers against a median-filtered background, filtered by chroma so shadows and reflections are rejected. Output: blob count and surface coverage.
+- **Water colour:** shift in Lab colour space against a clean-water baseline, plus the fraction of green pixels. Detects water turning green (possible algae) or brown/murky.
+- **Clarity:** sharpness and contrast of a floor reference (drain, tile pattern) relative to the baseline.
+
+Each metric is smoothed (median over the last analyses) and rated OK / WARNING / BAD. An event is raised only if the condition persists (default 10 min for warning, 5 min for bad), then the system sends a phone notification with an annotated snapshot.
+
+**Optional physical outputs (disabled by default):**
+
+| Event | Action |
+|---|---|
+| Debris | Pulse relay to start the cleaning robot (only when nobody is in the pool, with cooldown) |
+| Green water / low clarity (BAD) | Pulse relay for a chemical dosing pump, only if auto-dosing is enabled, pH and chlorine sensor data are fresh and within limits, and the daily dose limit is not reached |
+
+**Calibration:** with a clean pool and good water, run `python deep_pool.py --calibrate-water` to store the baseline. Set `clarity_roi` (floor pattern) and tune thresholds in the `water:` section of `config.yaml`.
+
+**Limits:** camera colour and clarity are an *indicator*, not a chemical measurement. Reflections of sky or vegetation, pool floor colour and changing light can mislead the analysis. Never dose chemicals based on the camera alone; confirm with pH / chlorine / ORP sensors or manual tests.
 
 ### Alarm escalation
 
@@ -93,8 +116,19 @@ Submerged cameras on the bottom or cameras behind side glass can be added where 
 - Cameras for ledge and surface (above water, optionally underwater)
 - Relay board (fail-safe wiring) for siren, pump stop and other actions
 - DAC or PWM-to-0-10V converter for frequency inverter speed reference (Raspberry Pi has no analog output)
-- pH / chlorine / flow sensors
+- pH / chlorine / flow sensors (required for any automatic dosing)
+- Relays for cleaning robot and dosing pump (optional)
 - Hardware watchdog and independent power supply for alarms
+
+## Repository files
+
+- `deep_pool.py` - main program (counting, alarms, pump control)
+- `water_quality.py` - debris, colour and clarity analysis, optional actions
+- `config.yaml` - cameras, geometry, thresholds, GPIO
+- `requirements.txt`, `deeppool.service` - dependencies and systemd service
+- `LICENSE` - MIT
+
+The full implementation is in the files above. The sketch below only illustrates the core idea.
 
 ## Reference code (pseudocode sketch)
 
@@ -203,7 +237,7 @@ Because this concerns the life safety of people and pets, the biggest challenge 
 - Measurable targets are needed: maximum time to alarm, maximum false-alarm rate and maximum missed-detection rate, tested on real pools.
 - Hardware needs a watchdog, periodic self-tests, camera-blocked/blur detection and heartbeat monitoring to avoid silent failures.
 - Relays and pump control must be fail-safe, and must not create new hazards.
-- Reflections, glare, night lighting and crowded pools reduce accuracy.
+- Reflections, glare, night lighting and crowded pools reduce accuracy, both for people detection and for water-quality analysis.
 - Privacy: process locally, store only alarm clips, and follow GDPR.
 - An attendant on site must still be connected to the alarms and act as the first responder.
 
@@ -213,7 +247,7 @@ The system could extend to public beaches and other water areas. With more data 
 
 ## Related projects
 
-Other drowning-detection systems exist, both commercial (e.g. Lynxight, SwimEye, Pool Angel) and open source on GitHub. Deep Pool Learning differs in combining a ledge-based entry/exit count as an independent cross-check, local autonomous actions (relay outputs) and energy optimization of filtration.
+Other drowning-detection systems exist, both commercial (e.g. Lynxight, SwimEye, Pool Angel) and open source on GitHub. DeePooLearn differs in combining a ledge-based entry/exit count as an independent cross-check, local autonomous actions (relay outputs) energy optimization of filtration and camera-based water quality monitoring.
 
 ## License
 
